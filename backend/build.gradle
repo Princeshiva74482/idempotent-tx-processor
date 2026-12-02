@@ -1,0 +1,160 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '3.4.0'
+	id 'io.spring.dependency-management' version '1.1.6'
+	id 'jacoco'
+}
+
+group = 'com.idempotent'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+sourceSets {
+	integrationTest {
+		java {
+			srcDirs = ['integrationTest/java']
+		}
+		resources {
+			srcDirs = ['integrationTest/resources']
+		}
+		compileClasspath += sourceSets.main.output
+		runtimeClasspath += output + compileClasspath
+	}
+	acceptanceTest {
+		java {
+			srcDirs = ['acceptanceTest/java']
+		}
+		resources {
+			srcDirs = ['acceptanceTest/resources']
+		}
+		compileClasspath += sourceSets.main.output
+		runtimeClasspath += output + compileClasspath
+	}
+}
+
+configurations {
+	integrationTestImplementation.extendsFrom testImplementation
+	integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
+	integrationTestAnnotationProcessor.extendsFrom annotationProcessor
+	acceptanceTestImplementation.extendsFrom testImplementation
+	acceptanceTestRuntimeOnly.extendsFrom testRuntimeOnly
+	acceptanceTestAnnotationProcessor.extendsFrom annotationProcessor
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-web'
+	implementation 'org.springframework.boot:spring-boot-starter-webflux'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.flywaydb:flyway-core'
+	implementation 'org.flywaydb:flyway-database-postgresql'
+	implementation 'org.mapstruct:mapstruct:1.6.3'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.7.0'
+
+	runtimeOnly 'com.h2database:h2'
+	runtimeOnly 'org.postgresql:postgresql'
+
+	compileOnly 'org.projectlombok:lombok'
+	annotationProcessor 'org.projectlombok:lombok'
+	annotationProcessor 'org.mapstruct:mapstruct-processor:1.6.3'
+	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.security:spring-security-test'
+	testCompileOnly 'org.projectlombok:lombok'
+	testAnnotationProcessor 'org.projectlombok:lombok'
+	testImplementation 'org.junit.platform:junit-platform-suite'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	integrationTestImplementation 'org.springframework.security:spring-security-test'
+	integrationTestCompileOnly 'org.projectlombok:lombok'
+	integrationTestAnnotationProcessor 'org.projectlombok:lombok'
+	integrationTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+	acceptanceTestImplementation 'io.cucumber:cucumber-java:7.20.1'
+	acceptanceTestImplementation 'io.cucumber:cucumber-spring:7.20.1'
+	acceptanceTestImplementation 'io.cucumber:cucumber-junit-platform-engine:7.20.1'
+	acceptanceTestImplementation 'org.junit.platform:junit-platform-suite'
+	acceptanceTestRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	acceptanceTestCompileOnly 'org.projectlombok:lombok'
+	acceptanceTestAnnotationProcessor 'org.projectlombok:lombok'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	jacoco {
+		destinationFile = layout.buildDirectory.file('jacoco/test.exec').get().asFile
+	}
+}
+
+jacoco {
+	toolVersion = '0.8.12'
+}
+
+jacocoTestCoverageVerification {
+	violationRules {
+		rule {
+			limit {
+				minimum = 0.80
+			}
+		}
+	}
+}
+
+tasks.register('integrationTest', Test) {
+	description = 'Runs integration tests.'
+	group = 'verification'
+	testClassesDirs = sourceSets.integrationTest.output.classesDirs
+	classpath = sourceSets.integrationTest.runtimeClasspath
+	useJUnitPlatform()
+	shouldRunAfter test
+	jacoco {
+		destinationFile = layout.buildDirectory.file('jacoco/integrationTest.exec').get().asFile
+	}
+}
+
+tasks.register('acceptanceTest', Test) {
+	description = 'Runs acceptance (Cucumber BDD) tests.'
+	group = 'verification'
+	testClassesDirs = sourceSets.acceptanceTest.output.classesDirs
+	classpath = sourceSets.acceptanceTest.runtimeClasspath
+	useJUnitPlatform()
+	shouldRunAfter test
+	jacoco {
+		destinationFile = layout.buildDirectory.file('jacoco/acceptanceTest.exec').get().asFile
+	}
+}
+
+tasks.named('jacocoTestReport') {
+	dependsOn tasks.named('test'), tasks.named('integrationTest'), tasks.named('acceptanceTest')
+	executionData.setFrom(fileTree(layout.buildDirectory).include(
+		'jacoco/test.exec',
+		'jacoco/integrationTest.exec',
+		'jacoco/acceptanceTest.exec'
+	))
+	reports {
+		xml.required = true
+		html.required = true
+		html.outputLocation = layout.buildDirectory.dir('reports/jacoco/html')
+	}
+	classDirectories.setFrom(files(sourceSets.main.output.classesDirs).asFileTree.matching {
+		exclude(
+			'**/AssessmentApplication.class',
+			'**/model/**',
+			'**/mapper/**MapperImpl.class',
+			'**/dto/**',
+			'**/entity/TransactionStatus.class',
+			'**/entity/TransactionType.class'
+		)
+	})
+}
